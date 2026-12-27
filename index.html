@@ -32,7 +32,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
-body { background: var(--bg-primary); color: var(--text-primary); min-height: 100vh; padding-bottom: 220px; overflow-x: hidden; }
+body { background: var(--bg-primary); color: var(--text-primary); min-height: 100vh; padding-bottom: 100px; overflow-x: hidden; }
 
 body::before {
   content: '';
@@ -114,7 +114,24 @@ main { padding: 20px; max-width: 1200px; margin: 0 auto; }
 .btn.full { width: 100%; margin: 10px 0; border-radius: var(--radius); padding: 14px; font-size: 15px; }
 .btn.success { background: linear-gradient(135deg, #00c853, #00e676); box-shadow: 0 4px 12px rgba(0,200,83,0.3); }
 
-.player { position: fixed; bottom: 80px; left: 12px; right: 12px; background: rgba(20,20,30,0.95); padding: 12px 14px; border-radius: var(--radius-lg); z-index: 150; box-shadow: var(--shadow-lg); border: 1px solid var(--border); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); }
+/* PLAYER SOB DEMANDA - Escondido por padrão */
+.player { 
+  position: fixed; 
+  bottom: -300px; 
+  left: 12px; 
+  right: 12px; 
+  background: rgba(20,20,30,0.98); 
+  padding: 12px 14px; 
+  border-radius: var(--radius-lg); 
+  z-index: 150; 
+  box-shadow: var(--shadow-lg); 
+  border: 1px solid var(--accent); 
+  backdrop-filter: blur(30px); 
+  -webkit-backdrop-filter: blur(30px);
+  transition: bottom 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.player.show { bottom: 70px; }
+
 .player-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .player-top img { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
 .player-info { flex: 1; overflow: hidden; min-width: 0; }
@@ -123,6 +140,8 @@ main { padding: 20px; max-width: 1200px; margin: 0 auto; }
 .ctrl-btn { background: none; border: none; color: #fff; font-size: 22px; cursor: pointer; padding: 6px; transition: transform 0.15s; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
 .ctrl-btn:active { transform: scale(0.85); }
 .play-btn { font-size: 32px; background: var(--accent-gradient); border-radius: 50%; box-shadow: 0 4px 16px rgba(255,0,85,0.4); }
+.close-player { position: absolute; top: 8px; right: 8px; background: rgba(255,255,255,0.1); border: none; color: #fff; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+.close-player:active { background: var(--accent); }
 .progress-bar { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 #seek { flex: 1; height: 4px; -webkit-appearance: none; background: rgba(255,255,255,0.1); border-radius: 2px; outline: none; cursor: pointer; }
 #seek::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: #fff; border-radius: 50%; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
@@ -201,7 +220,9 @@ main { padding: 20px; max-width: 1200px; margin: 0 auto; }
 
 <main id="main-content"></main>
 
+<!-- PLAYER SOB DEMANDA - Só aparece quando toca música -->
 <div id="player" class="player">
+  <button class="close-player" onclick="closePlayer()">✕</button>
   <div class="player-top">
     <img id="player-art" src="https://via.placeholder.com/60/333/fff?text=♪" alt="">
     <div class="player-info">
@@ -220,6 +241,9 @@ main { padding: 20px; max-width: 1200px; margin: 0 auto; }
   </div>
   <div id="yt-hidden-player" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;"></div>
 </div>
+
+<!-- Áudio invisível para background (CORREÇÃO SKETCHWARE) -->
+<audio id="background-audio" style="display:none;" preload="auto"></audio>
 
 <div class="download-progress" id="download-progress">
   <div class="dp-title">⬇️ <span id="dp-title-text">Baixando...</span></div>
@@ -442,52 +466,56 @@ const ytPlaylistItemToTrack = item => ({ id: item.snippet.resourceId.videoId, ti
 const ytPopularToTrack = item => ({ id: item.id, title: item.snippet.title, artist: item.snippet.channelTitle, cover: item.snippet.thumbnails?.high?.url || item.snippet.thumbnails?.default?.url });
 
 // ==========================================
-// DOWNLOAD CORRIGIDO (Cobalt v10 + Loader.to + Fallback)
+// SISTEMA DE ÁUDIO EM BACKGROUND (CORREÇÃO SKETCHWARE)
 // ==========================================
+const bgAudio = document.getElementById('background-audio');
+let bgAudioActive = false;
 
-async function tryCobaltV10(videoUrl) {
-  const instances = [
-    'https://api.cobalt.tools/',
-    'https://co.wuk.sh/',
-    'https://cobalt-api.ee/',
-    'https://api.cobalt.tools/api/json'
-  ];
+async function enableBackgroundAudio() {
+  if (bgAudioActive) return;
   
+  const silentAudio = new Audio("data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAABhgC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7v////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAABhgC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7v////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+  silentAudio.loop = true;
+  silentAudio.volume = 0.01;
+  
+  try {
+    await silentAudio.play();
+    bgAudioActive = true;
+    console.log('✅ Áudio em background ativado');
+  } catch (e) {
+    console.warn('⚠️ Áudio em background bloqueado:', e);
+  }
+}
+
+document.addEventListener('click', enableBackgroundAudio, { once: true });
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && bgAudioActive) {
+    if (bgAudio.paused) bgAudio.play().catch(() => {});
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+  }
+});
+
+// ==========================================
+// DOWNLOAD
+// ==========================================
+async function tryCobaltV10(videoUrl) {
+  const instances = ['https://api.cobalt.tools/', 'https://co.wuk.sh/', 'https://cobalt-api.ee/', 'https://api.cobalt.tools/api/json'];
   for (const baseUrl of instances) {
     try {
       const response = await fetch(baseUrl, {
         method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          url: videoUrl,
-          downloadMode: 'auto',
-          filenameStyle: 'basic',
-          youtubeVideoCodec: 'h264',
-          audioFormat: 'mp3'
-        })
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: videoUrl, downloadMode: 'auto', filenameStyle: 'basic', youtubeVideoCodec: 'h264', audioFormat: 'mp3' })
       });
-      
-      if (!response.ok) {
-        console.warn(`Cobalt ${baseUrl} retornou ${response.status}`);
-        continue;
-      }
-      
+      if (!response.ok) continue;
       const data = await response.json();
-      
       if (data.status === 'redirect' || data.status === 'tunnel' || data.status === 'picker') {
         if (data.url) return { url: data.url, source: 'Cobalt' };
         if (data.audio && data.audio.url) return { url: data.audio.url, source: 'Cobalt' };
       }
-      
       if (data.url) return { url: data.url, source: 'Cobalt' };
-      
-    } catch (e) {
-      console.warn(`Cobalt ${baseUrl} falhou:`, e.message);
-      continue;
-    }
+    } catch (e) { continue; }
   }
   return null;
 }
@@ -498,16 +526,10 @@ async function tryLoaderTo(videoUrl) {
     iframe.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;';
     iframe.src = `https://loader.to/api/button/?url=${encodeURIComponent(videoUrl)}&f=mp3`;
     document.body.appendChild(iframe);
-    
     let resolved = false;
     const timeout = setTimeout(() => {
-      if (!resolved) {
-        resolved = true;
-        if (iframe.parentNode) iframe.remove();
-        resolve(null);
-      }
+      if (!resolved) { resolved = true; if (iframe.parentNode) iframe.remove(); resolve(null); }
     }, 10000);
-    
     const handler = (e) => {
       if (resolved) return;
       try {
@@ -523,17 +545,17 @@ async function tryLoaderTo(videoUrl) {
         }
       } catch (err) {}
     };
-    
     window.addEventListener('message', handler);
   });
 }
 
 function getDownloadSiteUrl(videoUrl, site) {
+  const videoId = videoUrl.match(/v=([^&]+)/)?.[1] || '';
   const sites = {
     'cobalt': `https://cobalt.tools/?u=${encodeURIComponent(videoUrl)}`,
     'loader': `https://loader.to/en/youtube-mp3-downloader.html?url=${encodeURIComponent(videoUrl)}`,
-    'y2mate': `https://www.y2mate.com/youtube-mp3/${videoUrl.match(/v=([^&]+)/)?.[1] || ''}`,
-    'savefrom': `https://pt.savefrom.net/1-youtube-video-downloader-${videoUrl.match(/v=([^&]+)/)?.[1] || ''}/`
+    'y2mate': `https://www.y2mate.com/youtube-mp3/${videoId}`,
+    'savefrom': `https://pt.savefrom.net/1-youtube-video-downloader-${videoId}/`
   };
   return sites[site] || sites['cobalt'];
 }
@@ -542,20 +564,11 @@ async function downloadTrack(track, btnElement = null) {
   const videoUrl = `https://www.youtube.com/watch?v=${track.id}`;
   const fileName = `${track.artist} - ${track.title}`.replace(/[<>:"/\\|?*]/g, '').substring(0, 100) + '.mp3';
   
-  if (btnElement) {
-    btnElement.textContent = '⏳';
-    btnElement.disabled = true;
-    btnElement.classList.add('downloading');
-  }
-  
-  showToast('⏳ Buscando link de download...', 'info', 2000);
+  if (btnElement) { btnElement.textContent = '⏳'; btnElement.disabled = true; btnElement.classList.add('downloading'); }
+  showToast('⏳ Buscando link...', 'info', 2000);
   
   let result = await tryCobaltV10(videoUrl);
-  
-  if (!result) {
-    showToast('🔄 Tentando servidor alternativo...', 'info', 1500);
-    result = await tryLoaderTo(videoUrl);
-  }
+  if (!result) { showToast('🔄 Tentando alternativo...', 'info', 1500); result = await tryLoaderTo(videoUrl); }
   
   if (result && result.url) {
     try {
@@ -563,46 +576,24 @@ async function downloadTrack(track, btnElement = null) {
       if (response.ok) {
         const blob = await response.blob();
         const blobUrl = URL.createObjectURL(blob);
-        
         const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          document.body.removeChild(a);
-          URL.revokeObjectURL(blobUrl);
-        }, 1000);
+        a.href = blobUrl; a.download = fileName;
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
       } else {
         const a = document.createElement('a');
-        a.href = result.url;
-        a.download = fileName;
-        a.target = '_blank';
-        document.body.appendChild(a);
-        a.click();
+        a.href = result.url; a.download = fileName; a.target = '_blank';
+        document.body.appendChild(a); a.click();
         setTimeout(() => document.body.removeChild(a), 1000);
       }
-      
-      if (btnElement) {
-        btnElement.textContent = '✓';
-        btnElement.classList.remove('downloading');
-      }
-      showToast(`✅ Download iniciado: ${track.title.substring(0, 25)}...`, 'success', 3000);
-      setTimeout(() => {
-        if (btnElement) { btnElement.textContent = '⬇'; btnElement.disabled = false; }
-      }, 3000);
+      if (btnElement) { btnElement.textContent = '✓'; btnElement.classList.remove('downloading'); }
+      showToast(`✅ Download iniciado`, 'success', 3000);
+      setTimeout(() => { if (btnElement) { btnElement.textContent = '⬇'; btnElement.disabled = false; } }, 3000);
       return true;
-    } catch (e) {
-      console.error('Erro ao baixar:', e);
-    }
+    } catch (e) { console.error('Erro ao baixar:', e); }
   }
   
-  if (btnElement) {
-    btnElement.textContent = '⬇';
-    btnElement.classList.remove('downloading');
-    btnElement.disabled = false;
-  }
-  
+  if (btnElement) { btnElement.textContent = '⬇'; btnElement.classList.remove('downloading'); btnElement.disabled = false; }
   showDownloadFallbackModal(track, videoUrl);
   return false;
 }
@@ -610,7 +601,6 @@ async function downloadTrack(track, btnElement = null) {
 function showDownloadFallbackModal(track, videoUrl) {
   const old = document.getElementById('fallback-modal');
   if (old) old.remove();
-  
   const modal = document.createElement('div');
   modal.className = 'modal';
   modal.id = 'fallback-modal';
@@ -621,21 +611,10 @@ function showDownloadFallbackModal(track, videoUrl) {
         <strong style="color: #fff;">${track.title}</strong><br>
         <span style="color: var(--text-muted);">${track.artist}</span>
       </p>
-      <p style="font-size: 11px; color: var(--text-muted); margin-bottom: 16px; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 8px;">
-        💡 Toque em uma opção. O link já estará pronto - é só confirmar o download.
-      </p>
-      <button class="btn full success" onclick="window.open('${getDownloadSiteUrl(videoUrl, 'cobalt')}', '_blank'); document.getElementById('fallback-modal').remove();">
-        🚀 Cobalt (Recomendado)
-      </button>
-      <button class="btn full" onclick="window.open('${getDownloadSiteUrl(videoUrl, 'loader')}', '_blank'); document.getElementById('fallback-modal').remove();">
-        ⬇️ Loader.to
-      </button>
-      <button class="btn full" onclick="window.open('${getDownloadSiteUrl(videoUrl, 'y2mate')}', '_blank'); document.getElementById('fallback-modal').remove();">
-        🎵 Y2Mate
-      </button>
-      <button class="btn secondary full" onclick="document.getElementById('fallback-modal').remove();">
-        Cancelar
-      </button>
+      <button class="btn full success" onclick="window.open('${getDownloadSiteUrl(videoUrl, 'cobalt')}', '_blank'); document.getElementById('fallback-modal').remove();">🚀 Cobalt</button>
+      <button class="btn full" onclick="window.open('${getDownloadSiteUrl(videoUrl, 'loader')}', '_blank'); document.getElementById('fallback-modal').remove();">⬇️ Loader.to</button>
+      <button class="btn full" onclick="window.open('${getDownloadSiteUrl(videoUrl, 'y2mate')}', '_blank'); document.getElementById('fallback-modal').remove();">🎵 Y2Mate</button>
+      <button class="btn secondary full" onclick="document.getElementById('fallback-modal').remove();">Cancelar</button>
     </div>
   `;
   document.body.appendChild(modal);
@@ -643,39 +622,27 @@ function showDownloadFallbackModal(track, videoUrl) {
 
 async function downloadAlbumSequentially(tracks) {
   if (!tracks.length) return;
-  
-  if (!confirm(`Baixar ${tracks.length} músicas?\n\n⚠️ Cada música levará ~5 segundos.\nMantenha o app aberto durante o processo.`)) return;
-  
+  if (!confirm(`Baixar ${tracks.length} músicas?`)) return;
   const progressEl = document.getElementById('download-progress');
   const fillEl = document.getElementById('dp-fill');
   const currentEl = document.getElementById('dp-current');
   const statusEl = document.getElementById('dp-status');
   const titleEl = document.getElementById('dp-title-text');
-  
   titleEl.textContent = `Baixando ${tracks.length} músicas...`;
   progressEl.classList.add('show');
-  
-  let successCount = 0;
-  let failCount = 0;
-  
+  let successCount = 0, failCount = 0;
   for (let i = 0; i < tracks.length; i++) {
     const track = tracks[i];
     const btn = document.querySelector(`#dl-btn-${track.id}`);
-    
     fillEl.style.width = `${((i + 1) / tracks.length) * 100}%`;
     currentEl.textContent = `${i + 1}/${tracks.length}`;
     statusEl.textContent = track.title.substring(0, 25) + '...';
-    
     const result = await downloadTrack(track, btn);
-    if (result) successCount++;
-    else failCount++;
-    
+    if (result) successCount++; else failCount++;
     if (i < tracks.length - 1) await new Promise(r => setTimeout(r, 5000));
   }
-  
   statusEl.textContent = '✅ Concluído!';
   fillEl.style.width = '100%';
-  
   setTimeout(() => {
     progressEl.classList.remove('show');
     showToast(`✅ ${successCount} baixadas | ❌ ${failCount} falharam`, successCount > 0 ? 'success' : 'error', 4000);
@@ -700,6 +667,18 @@ function showScreen(screen, data = null) {
     case 'playlist-view': renderPlaylistView(main, data); break;
   }
   window.scrollTo(0, 0);
+}
+
+// ==========================================
+// PLAYER SOB DEMANDA
+// ==========================================
+function showPlayer() {
+  document.getElementById('player').classList.add('show');
+}
+
+function closePlayer() {
+  document.getElementById('player').classList.remove('show');
+  if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
 }
 
 // ==========================================
@@ -998,7 +977,7 @@ function removeFromPL(plId, trackId) {
 }
 
 // ==========================================
-// PLAYER
+// PLAYER (SÓ APARECE QUANDO TOCA)
 // ==========================================
 async function playTrack(track) {
   currentTrack = track;
@@ -1006,6 +985,9 @@ async function playTrack(track) {
   document.getElementById('player-artist').textContent = track.artist + ' • ⏳';
   document.getElementById('player-art').src = track.cover;
   updateFavBtn();
+
+  // MOSTRA O PLAYER
+  showPlayer();
 
   if (!window.YT || !window.YT.Player) {
     try { await loadYouTubeAPI(); initYTPlayer(); } catch (e) { document.getElementById('player-artist').textContent = '❌ Erro YouTube'; return; }
